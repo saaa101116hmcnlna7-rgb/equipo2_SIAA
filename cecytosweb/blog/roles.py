@@ -15,13 +15,14 @@ def rol_de(user):
     return None
 
 
-def requiere_rol(rol):
-    
+def requiere_rol(*roles):
+    """Permite el acceso solo a usuarios con alguno de los roles indicados."""
+
     def decorador(vista):
         @wraps(vista)
         @login_required
         def envoltura(request, *args, **kwargs):
-            if rol_de(request.user) != rol:
+            if rol_de(request.user) not in roles:
                 raise PermissionDenied
             return vista(request, *args, **kwargs)
         return envoltura
@@ -29,4 +30,7 @@ def requiere_rol(rol):
 
 
 def contexto_rol(request):
-    return {'rol': rol_de(request.user)}
+    contexto = {'rol': rol_de(request.user)}
+    if request.user.is_authenticated:
+        contexto['sin_leer'] = request.user.notificaciones.filter(leida=False).count()
+    return contexto

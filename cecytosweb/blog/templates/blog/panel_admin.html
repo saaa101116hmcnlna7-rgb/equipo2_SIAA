@@ -5,9 +5,14 @@
 {% block content %}
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
     <h2 class="fw-bold mb-0">Panel administrativo</h2>
-    {% if user.is_staff %}
-        <a href="{% url 'admin:index' %}" class="btn btn-cecytos"><i class="bi bi-gear me-1"></i>Administrar datos</a>
-    {% endif %}
+    <div class="d-flex flex-wrap gap-2">
+        <a href="{% url 'docentes' %}" class="btn btn-outline-light rounded-pill">Docentes</a>
+        <a href="{% url 'materias' %}" class="btn btn-outline-light rounded-pill">Materias</a>
+        <a href="{% url 'alumnos' %}" class="btn btn-outline-light rounded-pill">Alumnos</a>
+        {% if user.is_staff %}
+            <a href="{% url 'admin:index' %}" class="btn btn-cecytos"><i class="bi bi-gear me-1"></i>Administrar datos</a>
+        {% endif %}
+    </div>
 </div>
 
 <div class="row g-3 mb-4 text-center">
@@ -15,6 +20,8 @@
     <div class="col-md-4"><div class="card card-crema p-3"><div class="fs-2 fw-bold">{{ total_docentes }}</div>Docentes</div></div>
     <div class="col-md-4"><div class="card card-crema p-3"><div class="fs-2 fw-bold">{{ total_reportes }}</div>Reportes</div></div>
 </div>
+
+{% include 'blog/_estadisticas.html' %}
 
 <div class="card shadow mb-4">
     <div class="card-header fw-bold">Docentes por aprobar</div>
@@ -39,7 +46,7 @@
         {% for j in justificantes %}
             <li class="list-group-item d-flex flex-wrap justify-content-between align-items-center gap-2">
                 <div>
-                    <strong>{{ j.alumno }}</strong> - falta del {{ j.fecha_falta|date:"d/m/Y" }}<br>
+                    <strong>{{ j.alumno }}</strong> - falta del {{ j.fecha_falta|date:"d/m/Y" }}{% if j.fecha_fin_falta and j.fecha_fin_falta != j.fecha_falta %} al {{ j.fecha_fin_falta|date:"d/m/Y" }}{% endif %}<br>
                     {{ j.motivo }}
                     {% if j.comprobante %}<br><a href="{% url 'comprobante' j.pk %}">Descargar comprobante</a>{% endif %}
                 </div>
@@ -55,8 +62,13 @@
     </ul>
 </div>
 
-<div class="card shadow">
+<div class="card shadow mb-4">
     <div class="card-header fw-bold">Últimos 20 reportes</div>
     <div class="card-body">{% include 'blog/_tabla_reportes.html' %}</div>
+</div>
+
+<div class="card shadow">
+    <div class="card-header fw-bold">Últimos 20 retardos</div>
+    <div class="card-body">{% include 'blog/_tabla_retardos.html' %}</div>
 </div>
 {% endblock %}

@@ -33,6 +33,18 @@
             background-color: #041229;
             border-bottom: 1px solid #133163;
         }
+        .stat-card { border-radius: 20px; }
+        .donut { width: 140px; height: 140px; border-radius: 50%; display: grid; place-items: center; flex: none; }
+        .donut > span { width: 92px; height: 92px; border-radius: 50%; background: #fce7c8; color: #061a3a;
+                        display: grid; place-items: center; font-size: 1.4rem; font-weight: 700; }
+        .leyenda { display: inline-block; width: 12px; height: 12px; border-radius: 50%; }
+        .hoja { background-color: #fce7c8; color: #061a3a; border-radius: 20px; padding: 1.5rem; }
+        .hoja .dato { background: #fff8ec; border-radius: 10px; padding: .4rem .8rem; }
+        @media print {
+            body { background: #fff !important; color: #000 !important; }
+            .navbar, .no-imprimir, .alert { display: none !important; }
+            .hoja { background: #fff; border: 1px solid #000; }
+        }
     </style>
 </head>
 <body>
@@ -47,8 +59,30 @@
                 <li class="nav-item"><a class="nav-link" href="{% url 'index' %}">Inicio</a></li>
                 {% if user.is_authenticated %}
                     <li class="nav-item"><a class="nav-link" href="{% url 'panel' %}">Mi panel</a></li>
-                    {% if rol == 'alumno' %}
-                        <li class="nav-item"><a class="nav-link" href="{% url 'horario' %}">Horario</a></li>
+                    {% if rol == 'alumno' or rol == 'tutor' %}
+                        <li class="nav-item"><a class="nav-link" href="{% url 'calificaciones' %}">Calificaciones</a></li>
+                        <li class="nav-item"><a class="nav-link" href="{% url 'calendario' %}">Calendario</a></li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="{% url 'notificaciones' %}">Notificaciones
+                                {% if sin_leer %}<span class="badge text-bg-danger rounded-pill">{{ sin_leer }}</span>{% endif %}</a>
+                        </li>
+                        <li class="nav-item"><a class="nav-link" href="{% url 'perfil' %}">Perfil</a></li>
+                    {% elif rol == 'docente' or rol == 'admin' %}
+                        <li class="nav-item dropdown">
+                            <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown">Gestión</a>
+                            <ul class="dropdown-menu">
+                                <li><a class="dropdown-item" href="{% url 'alumnos' %}">Alumnos</a></li>
+                                <li><a class="dropdown-item" href="{% url 'asistencia' %}">Registrar asistencia</a></li>
+                                <li><a class="dropdown-item" href="{% url 'crear_reporte' %}">Generar reporte</a></li>
+                                <li><a class="dropdown-item" href="{% url 'crear_retardo' %}">Generar retardo</a></li>
+                                <li><a class="dropdown-item" href="{% url 'avisos' %}">Enviar aviso</a></li>
+                                {% if rol == 'admin' %}
+                                    <li><hr class="dropdown-divider"></li>
+                                    <li><a class="dropdown-item" href="{% url 'docentes' %}">Docentes</a></li>
+                                    <li><a class="dropdown-item" href="{% url 'materias' %}">Materias</a></li>
+                                {% endif %}
+                            </ul>
+                        </li>
                     {% endif %}
                     <li class="nav-item"><span class="navbar-text">Hola, <strong>{{ user.username }}</strong></span></li>
                     <li class="nav-item">

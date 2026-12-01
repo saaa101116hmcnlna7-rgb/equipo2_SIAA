@@ -1,6 +1,7 @@
 from django.contrib import admin
 
-from .models import Administrador, Alumno, Docente, Justificante, Reporte, Tutor
+from .models import (Administrador, Alumno, Asistencia, Calificacion, Docente,
+                     Justificante, Materia, Notificacion, Reporte, Retardo, Tutor)
 
 
 @admin.register(Alumno)
@@ -37,3 +38,28 @@ class ReporteAdmin(admin.ModelAdmin):
 class JustificanteAdmin(admin.ModelAdmin):
     list_display = ('alumno', 'fecha_falta', 'estado')
     list_filter = ('estado',)
+
+
+@admin.register(Materia)
+class MateriaAdmin(admin.ModelAdmin):
+    list_display = ('nombre', 'semestre')
+    list_filter = ('semestre',)
+
+
+@admin.register(Asistencia)
+class AsistenciaAdmin(admin.ModelAdmin):
+    list_display = ('alumno', 'materia', 'fecha', 'estado')
+    list_filter = ('estado', 'fecha')
+
+
+@admin.register(Calificacion)
+class CalificacionAdmin(admin.ModelAdmin):
+    list_display = ('alumno', 'materia', 'parcial1', 'parcial2', 'parcial3')
+
+
+@admin.register(Retardo)
+class RetardoAdmin(admin.ModelAdmin):
+    list_display = ('alumno', 'fecha', 'hora_llegada', 'docente')
+
+
+admin.site.register(Notificacion)

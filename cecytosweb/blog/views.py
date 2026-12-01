@@ -1,3 +1,5 @@
+from datetime import datetime, time
+from functools import wraps
 from pathlib import Path
 
 from django.contrib import messages
@@ -5,14 +7,20 @@ from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
+from django.db.models import Count, Q
 from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from .forms import (AlumnoForm, DocenteForm, JustificanteForm, RegistroUsuarioForm,
-                    ReporteForm, TutorForm)
-from .models import Alumno, Docente, Justificante, Reporte
+from .forms import (AlumnoForm, AvisoForm, CalificacionForm, DocenteForm,
+                    JustificanteForm, MateriaForm, PerfilAlumnoForm, RegistroUsuarioForm,
+                    ReporteForm, RetardoForm, SeleccionAsistenciaForm, TutorForm)
+from .models import (Alumno, Asistencia, Calificacion, Docente, Justificante, Materia,
+                     Notificacion, Reporte, Retardo)
 from .roles import requiere_rol, rol_de
+
+PERSONAL = ('docente', 'admin')   # quienes gestionan alumnos (docentes y administrativos)
 
 PANELES = {
     'admin': 'panel_admin',
@@ -42,18 +50,13 @@ def panel(request):
     return redirect('index')
 
 
-@login_required
-def horario(request):
-    return render(request, 'blog/horario.html')
-
-
 # ---------- Registro ----------
 
 def registro_view(request):
     return render(request, 'inicio_secion/tipo_usuario.html')
 
 
-def _registrar(request, clase_form, plantilla, campo_correo, requiere_aprobacion=False):
+def _registrar(request, clase_form, plantilla, campo_correo, requiere_aprobacion=False, despues=None):
     datos = request.POST if request.method == 'POST' else None
     usuario_form = RegistroUsuarioForm(datos)
     perfil_form = clase_form(datos)
@@ -70,6 +73,8 @@ def _registrar(request, clase_form, plantilla, campo_correo, requiere_aprobacion
                 perfil = perfil_form.save(commit=False)
                 perfil.usuario = usuario
                 perfil.save()
+                if despues:
+                    despues(perfil, perfil_form)
 
             if requiere_aprobacion:
                 messages.info(request, 'Cuenta creada. Un administrador debe aprobarla '
@@ -92,32 +97,193 @@ def registrar_docente(request):
                       'correo_docente', requiere_aprobacion=True)
 
 
+def _vincular_alumno(tutor, form):
+    """Vincula al tutor con el alumno cuyo número de control capturó."""
+    tutor.alumnos.add(Alumno.objects.get(pk=form.cleaned_data['num_control_hijo']))
+
+
 def registrar_tutor(request):
-    return _registrar(request, TutorForm, 'inicio_secion/nuevo_tutor.html', 'correo_tutor')
+    return _registrar(request, TutorForm, 'inicio_secion/nuevo_tutor.html', 'correo_tutor',
+                      despues=_vincular_alumno)
 
 
-# ---------- Alumno ----------
+# ---------- Ayudas comunes ----------
+
+def notificar_alumno(alumno, mensaje):
+    """Avisa al alumno y a sus tutores."""
+    usuarios = []
+    if alumno.usuario:
+        usuarios.append(alumno.usuario)
+    usuarios += [t.usuario for t in alumno.tutores.select_related('usuario') if t.usuario]
+    Notificacion.objects.bulk_create([Notificacion(usuario=u, mensaje=mensaje[:255]) for u in usuarios])
+
+
+def resumen_asistencia(queryset):
+    r = queryset.aggregate(
+        total=Count('id'),
+        asistencias=Count('id', filter=Q(estado='asistencia')),
+        faltas=Count('id', filter=Q(estado='falta')),
+        retardos=Count('id', filter=Q(estado='retardo')),
+    )
+    r['porcentaje'] = round(r['asistencias'] * 100 / r['total'], 1) if r['total'] else 0
+    return r
+
+
+def alumno_actual(request):
+    """Alumno con el que se trabaja: el propio alumno o, en un tutor, el hijo elegido."""
+    rol = rol_de(request.user)
+    if rol == 'alumno':
+        return request.user.alumno
+    if rol == 'tutor':
+        alumnos = request.user.tutor.alumnos.all()
+        elegido = request.GET.get('alumno') or request.session.get('alumno_sel')
+        alumno = alumnos.filter(pk=elegido).first() if elegido else None
+        alumno = alumno or alumnos.first()
+        if alumno:
+            request.session['alumno_sel'] = alumno.pk
+        return alumno
+    return None
+
+
+def con_alumno(vista):
+    """Solo alumnos y tutores; deja el alumno elegido en request.alumno."""
+    @wraps(vista)
+    def envoltura(request, *args, **kwargs):
+        alumno = alumno_actual(request)
+        if alumno is None:
+            messages.info(request, 'Todavía no tienes alumnos vinculados a tu cuenta.')
+            return redirect('panel_tutor')
+        request.alumno = alumno
+        return vista(request, *args, **kwargs)
+    return requiere_rol('alumno', 'tutor')(envoltura)
+
+
+def contexto_resumen(alumno):
+    resumen = resumen_asistencia(alumno.asistencias.all())
+    total = resumen['total']
+
+    def pct(n):
+        return round(n * 100 / total) if total else 0
+
+    return {
+        'alumno': alumno,
+        'resumen': resumen,
+        'barra_asist': pct(resumen['asistencias']),
+        'barra_falta': pct(resumen['faltas']),
+        'barra_retardo': pct(resumen['retardos']),
+        'ultimas': alumno.asistencias.select_related('materia')[:4],
+        'reportes': alumno.reportes.select_related('docente_reporte').order_by('-num_reporte'),
+        'retardos': alumno.retardos.select_related('docente'),
+        'justificantes': alumno.justificantes.all(),
+    }
+
+
+def _a_fecha_hora(fecha):
+    return timezone.make_aware(datetime.combine(fecha, time.min))
+
+
+def estadisticas_generales():
+    """Cifras del día, asistencia general, asistencia por grupo y últimas actividades."""
+    hoy_res = resumen_asistencia(Asistencia.objects.filter(fecha=timezone.localdate()))
+    general = resumen_asistencia(Asistencia.objects.all())
+
+    total = general['total'] or 1
+    a, f = general['asistencias'] * 100 / total, general['faltas'] * 100 / total
+    if general['total']:
+        donut = (f"conic-gradient(#3d48e6 0 {a:.2f}%, #e5556b {a:.2f}% {a + f:.2f}%, "
+                 f"#f2b84b {a + f:.2f}% 100%)")
+    else:
+        donut = 'conic-gradient(#6c757d 0 100%)'
+
+    grupos = [
+        {'grupo': g['alumno__grupo_alumno'], 'pct': round(g['ok'] * 100 / g['total'])}
+        for g in (Asistencia.objects.values('alumno__grupo_alumno')
+                  .annotate(total=Count('id'), ok=Count('id', filter=Q(estado='asistencia')))
+                  .order_by('alumno__grupo_alumno'))
+    ]
+
+    eventos = []
+    for x in Asistencia.objects.filter(estado='falta').select_related('alumno')[:5]:
+        eventos.append((x.registrado, f'Se registró una falta del alumno {x.alumno}'))
+    for x in Reporte.objects.select_related('alumno_reporte').order_by('-num_reporte')[:5]:
+        eventos.append((_a_fecha_hora(x.fecha_reporte), f'Se generó un reporte a {x.alumno_reporte}'))
+    for x in Retardo.objects.select_related('alumno')[:5]:
+        eventos.append((_a_fecha_hora(x.fecha), f'Se generó un retardo a {x.alumno}'))
+    for x in Justificante.objects.select_related('alumno')[:5]:
+        eventos.append((x.fecha_solicitud,
+                        f'Justificante {x.get_estado_display().lower()} de {x.alumno}'))
+    eventos.sort(key=lambda e: e[0], reverse=True)
+
+    return {
+        'total_alumnos': Alumno.objects.count(),
+        'presentes': hoy_res['asistencias'], 'retardos_hoy': hoy_res['retardos'],
+        'faltas_hoy': hoy_res['faltas'],
+        'general': general, 'donut': donut, 'grupos': grupos,
+        'actividades': [e[1] for e in eventos[:4]],
+    }
+
+
+# ---------- Alumno y tutor (consulta) ----------
 
 @requiere_rol('alumno')
 def panel_alumno(request):
-    alumno = request.user.alumno
-    return render(request, 'blog/panel_alumno.html', {
-        'alumno': alumno,
-        'reportes': alumno.reportes.select_related('docente_reporte').order_by('-num_reporte'),
-        'justificantes': alumno.justificantes.all(),
+    return render(request, 'blog/panel_alumno.html', contexto_resumen(request.user.alumno))
+
+
+@con_alumno
+def calificaciones(request):
+    alumno = request.alumno
+    try:
+        semestre = int(request.GET.get('semestre', alumno.grado_alumno))
+    except ValueError:
+        semestre = alumno.grado_alumno
+    semestre = min(max(semestre, 1), 6)
+    filas = alumno.calificaciones.filter(materia__semestre=semestre).select_related('materia')
+    totales = [f.total for f in filas if f.total is not None]
+    promedio = round(sum(totales) / len(totales), 1) if totales else None
+    return render(request, 'blog/calificaciones.html', {
+        'alumno': alumno, 'filas': filas, 'semestre': semestre, 'promedio': promedio,
+        'semestres': range(1, max(alumno.grado_alumno, 1) + 1),
     })
 
 
+@requiere_rol('alumno', 'tutor')
+def notificaciones(request):
+    lista = list(request.user.notificaciones.all()[:50])
+    request.user.notificaciones.filter(leida=False).update(leida=True)
+    return render(request, 'blog/notificaciones.html', {'lista': lista})
+
+
+@requiere_rol('alumno', 'tutor')
+def calendario(request):
+    return render(request, 'blog/calendario.html')
+
+
+@con_alumno
+def perfil(request):
+    return render(request, 'blog/perfil.html', {'alumno': request.alumno})
+
+
 @requiere_rol('alumno')
+def perfil_editar(request):
+    form = PerfilAlumnoForm(request.POST or None, instance=request.user.alumno)
+    if request.method == 'POST' and form.is_valid():
+        form.save()
+        messages.success(request, 'Perfil actualizado.')
+        return redirect('perfil')
+    return render(request, 'blog/perfil_editar.html', {'form': form})
+
+
+@con_alumno
 def justificar_faltas(request):
     if request.method == 'POST':
         form = JustificanteForm(request.POST, request.FILES)
         if form.is_valid():
             justificante = form.save(commit=False)
-            justificante.alumno = request.user.alumno
+            justificante.alumno = request.alumno
             justificante.save()
             messages.success(request, 'Tu justificante se envió para revisión.')
-            return redirect('panel_alumno')
+            return redirect('panel')
     else:
         form = JustificanteForm()
     return render(request, 'blog/justificar_faltas.html', {'form': form})
@@ -131,22 +297,149 @@ def panel_maestro(request):
     return render(request, 'blog/panel_maestro.html', {
         'docente': docente,
         'reportes': docente.reportes_creados.select_related('alumno_reporte').order_by('-num_reporte'),
+        'retardos': docente.retardos_creados.select_related('alumno'),
+        **estadisticas_generales(),
     })
 
 
-@requiere_rol('docente')
+def _alumno_inicial(request):
+    """Permite abrir un formulario con el alumno ya elegido (?alumno=NUM_CONTROL)."""
+    numero = request.GET.get('alumno')
+    return {'alumno_reporte': numero, 'alumno': numero} if numero else {}
+
+
+@requiere_rol('docente', 'admin')
 def crear_reporte(request):
     if request.method == 'POST':
         form = ReporteForm(request.POST, request.FILES)
         if form.is_valid():
             reporte = form.save(commit=False)
-            reporte.docente_reporte = request.user.docente
+            reporte.docente_reporte = getattr(request.user, 'docente', None)
             reporte.save()
+            notificar_alumno(reporte.alumno_reporte,
+                             f'Se generó un reporte a {reporte.alumno_reporte}: {reporte.titulo_reporte}.')
             messages.success(request, 'Reporte guardado.')
             return redirect('reporte_detalle', pk=reporte.pk)
     else:
-        form = ReporteForm()
+        form = ReporteForm(initial=_alumno_inicial(request))
     return render(request, 'blog/crear_reporte.html', {'form': form})
+
+
+@requiere_rol('docente', 'admin')
+def crear_retardo(request):
+    if request.method == 'POST':
+        form = RetardoForm(request.POST)
+        if form.is_valid():
+            retardo = form.save(commit=False)
+            retardo.docente = getattr(request.user, 'docente', None)
+            retardo.save()
+            notificar_alumno(retardo.alumno, f'Se generó un retardo a {retardo.alumno} el '
+                                             f'{retardo.fecha:%d/%m/%Y}.')
+            messages.success(request, 'Retardo guardado.')
+            return redirect('retardo_detalle', pk=retardo.pk)
+    else:
+        form = RetardoForm(initial=_alumno_inicial(request))
+    return render(request, 'blog/crear_retardo.html', {'form': form})
+
+
+# ---------- Docente y administrativo: gestión de alumnos ----------
+
+@requiere_rol(*PERSONAL)
+def alumnos(request):
+    q = request.GET.get('q', '').strip()
+    lista = Alumno.objects.order_by('grupo_alumno', 'nombre_alumno')
+    if q:
+        lista = lista.filter(
+            Q(nombre_alumno__icontains=q) | Q(num_control_alumno__icontains=q)
+            | Q(grupo_alumno__icontains=q) | Q(curp_alumno__icontains=q)
+        )
+    return render(request, 'blog/alumnos.html', {'lista': lista, 'q': q})
+
+
+@requiere_rol(*PERSONAL)
+def alumno_detalle(request, pk):
+    alumno = get_object_or_404(Alumno, pk=pk)
+    return render(request, 'blog/alumno_detalle.html', {
+        'alumno': alumno,
+        'resumen': resumen_asistencia(alumno.asistencias.all()),
+        'calificaciones': alumno.calificaciones.select_related('materia'),
+        'reportes': alumno.reportes.select_related('docente_reporte').order_by('-num_reporte'),
+        'retardos': alumno.retardos.select_related('docente'),
+        'justificantes': alumno.justificantes.all(),
+    })
+
+
+@requiere_rol(*PERSONAL)
+def calificar_alumno(request, pk):
+    alumno = get_object_or_404(Alumno, pk=pk)
+    form = CalificacionForm(request.POST or None)
+    form.fields['materia'].queryset = Materia.objects.filter(semestre=alumno.grado_alumno)
+    if request.method == 'POST' and form.is_valid():
+        d = form.cleaned_data
+        Calificacion.objects.update_or_create(
+            alumno=alumno, materia=d['materia'],
+            defaults={'parcial1': d['parcial1'], 'parcial2': d['parcial2'], 'parcial3': d['parcial3']},
+        )
+        notificar_alumno(alumno, f"Se registraron calificaciones de {d['materia'].nombre}.")
+        messages.success(request, 'Calificaciones guardadas.')
+        return redirect('alumno_detalle', pk=alumno.pk)
+    return render(request, 'blog/calificar.html', {'form': form, 'alumno': alumno})
+
+
+@requiere_rol(*PERSONAL)
+def registrar_asistencia(request):
+    datos = request.POST if request.method == 'POST' else request.GET
+    form = (SeleccionAsistenciaForm(datos) if datos
+            else SeleccionAsistenciaForm(initial={'fecha': timezone.localdate()}))
+    filas, contexto = [], {}
+    if datos and form.is_valid():
+        grupo = form.cleaned_data['grupo']
+        materia = form.cleaned_data['materia']
+        fecha = form.cleaned_data['fecha']
+        alumnos_grupo = list(Alumno.objects.filter(grupo_alumno__iexact=grupo)
+                             .order_by('nombre_alumno'))
+        existentes = {a.alumno_id: a.estado for a in
+                      Asistencia.objects.filter(fecha=fecha, materia=materia, alumno__in=alumnos_grupo)}
+        if request.method == 'POST':
+            with transaction.atomic():
+                for alumno in alumnos_grupo:
+                    estado = request.POST.get(f'al_{alumno.pk}')
+                    if estado not in Asistencia.Estado.values:
+                        continue
+                    anterior = existentes.get(alumno.pk)
+                    Asistencia.objects.update_or_create(
+                        alumno=alumno, materia=materia, fecha=fecha, defaults={'estado': estado})
+                    if estado != anterior and estado in ('falta', 'retardo'):
+                        tipo = 'Falta' if estado == 'falta' else 'Retardo'
+                        notificar_alumno(alumno, f"{tipo} registrado el {fecha:%d/%m/%Y}"
+                                                 f"{' en ' + materia.nombre if materia else ''}.")
+            messages.success(request, f'Asistencia del grupo {grupo} guardada.')
+            return redirect('asistencia')
+        filas = [{'alumno': a, 'estado': existentes.get(a.pk, 'asistencia')} for a in alumnos_grupo]
+        contexto = {'grupo': grupo, 'fecha_iso': fecha.isoformat(),
+                    'materia_id': materia.pk if materia else '', 'consultado': True}
+    return render(request, 'blog/asistencia.html', {
+        'form': form, 'filas': filas, 'estados': Asistencia.Estado.choices, **contexto,
+    })
+
+
+@requiere_rol(*PERSONAL)
+def avisos(request):
+    form = AvisoForm(request.POST or None)
+    if request.method == 'POST' and form.is_valid():
+        d = form.cleaned_data
+        alumnos_destino = Alumno.objects.all()
+        if d['destino'] == 'grupo':
+            alumnos_destino = alumnos_destino.filter(grupo_alumno__iexact=d['grupo'])
+        usuarios = set()
+        for alumno in alumnos_destino.select_related('usuario').prefetch_related('tutores__usuario'):
+            if alumno.usuario:
+                usuarios.add(alumno.usuario)
+            usuarios.update(t.usuario for t in alumno.tutores.all() if t.usuario)
+        Notificacion.objects.bulk_create([Notificacion(usuario=u, mensaje=d['mensaje']) for u in usuarios])
+        messages.success(request, f'Aviso enviado a {len(usuarios)} usuario(s).')
+        return redirect('avisos')
+    return render(request, 'blog/avisos.html', {'form': form})
 
 
 # ---------- Tutor ----------
@@ -154,10 +447,11 @@ def crear_reporte(request):
 @requiere_rol('tutor')
 def panel_tutor(request):
     tutor = request.user.tutor
-    return render(request, 'blog/panel_tutor.html', {
-        'tutor': tutor,
-        'alumnos': tutor.alumnos.prefetch_related('reportes__docente_reporte', 'justificantes'),
-    })
+    contexto = {'tutor': tutor, 'alumnos': tutor.alumnos.all()}
+    alumno = alumno_actual(request)
+    if alumno:
+        contexto.update(contexto_resumen(alumno))
+    return render(request, 'blog/panel_tutor.html', contexto)
 
 
 # ---------- Administrativo ----------
@@ -165,7 +459,6 @@ def panel_tutor(request):
 @requiere_rol('admin')
 def panel_admin(request):
     return render(request, 'blog/panel_admin.html', {
-        'total_alumnos': Alumno.objects.count(),
         'total_docentes': Docente.objects.count(),
         'total_reportes': Reporte.objects.count(),
         'docentes_pendientes': Docente.objects.filter(usuario__is_active=False),
@@ -173,6 +466,8 @@ def panel_admin(request):
             estado=Justificante.Estado.PENDIENTE).select_related('alumno'),
         'reportes': Reporte.objects.select_related(
             'alumno_reporte', 'docente_reporte').order_by('-num_reporte')[:20],
+        'retardos': Retardo.objects.select_related('alumno', 'docente')[:20],
+        **estadisticas_generales(),
     })
 
 
@@ -187,6 +482,24 @@ def aprobar_docente(request, pk):
 
 
 @requiere_rol('admin')
+def docentes(request):
+    return render(request, 'blog/docentes.html', {
+        'lista': Docente.objects.select_related('usuario').order_by('usuario__is_active', 'nombre_docente'),
+    })
+
+
+@requiere_rol('admin')
+@require_POST
+def alternar_docente(request, pk):
+    """Autoriza o quita el acceso a un docente."""
+    docente = get_object_or_404(Docente, pk=pk, usuario__isnull=False)
+    docente.usuario.is_active = not docente.usuario.is_active
+    docente.usuario.save(update_fields=['is_active'])
+    messages.success(request, f"Docente {'autorizado' if docente.usuario.is_active else 'sin acceso'}.")
+    return redirect('docentes')
+
+
+@requiere_rol('admin')
 @require_POST
 def revisar_justificante(request, pk):
     justificante = get_object_or_404(Justificante, pk=pk)
@@ -194,8 +507,63 @@ def revisar_justificante(request, pk):
     if decision in (Justificante.Estado.APROBADO, Justificante.Estado.RECHAZADO):
         justificante.estado = decision
         justificante.save(update_fields=['estado'])
+        notificar_alumno(justificante.alumno,
+                         f'Tu justificante del {justificante.fecha_falta:%d/%m/%Y} fue '
+                         f'{justificante.get_estado_display().lower()}.')
         messages.success(request, 'Justificante actualizado.')
     return redirect('panel_admin')
+
+
+@requiere_rol('admin')
+def materias(request):
+    form = MateriaForm(request.POST or None)
+    if request.method == 'POST' and form.is_valid():
+        form.save()
+        messages.success(request, 'Materia agregada.')
+        return redirect('materias')
+    return render(request, 'blog/materias.html', {'form': form, 'lista': Materia.objects.all()})
+
+
+# ---------- Documentos imprimibles ----------
+
+def _puede_ver_alumno(user, alumno_id):
+    rol = rol_de(user)
+    if rol in PERSONAL:
+        return True
+    if rol == 'alumno':
+        return user.alumno.pk == alumno_id
+    if rol == 'tutor':
+        return user.tutor.alumnos.filter(pk=alumno_id).exists()
+    return False
+
+
+@login_required
+def justificante_imprimir(request, pk):
+    """Formato del justificante con la tabla de materias para firma de los docentes."""
+    justificante = get_object_or_404(Justificante.objects.select_related('alumno'), pk=pk)
+    if not _puede_ver_alumno(request.user, justificante.alumno_id):
+        raise PermissionDenied
+    alumno = justificante.alumno
+    filas = []
+    for materia in Materia.objects.filter(semestre=alumno.grado_alumno):
+        filas.append({'materia': materia.nombre, 'docente': ''})
+    filas += [{'materia': '', 'docente': ''}] * max(0, 5 - len(filas))
+    return render(request, 'blog/justificante_imprimir.html', {
+        'j': justificante, 'alumno': alumno, 'filas': filas,
+    })
+
+
+@login_required
+def retardo_detalle(request, pk):
+    retardo = get_object_or_404(Retardo.objects.select_related('alumno', 'docente'), pk=pk)
+    rol = rol_de(request.user)
+    if rol == 'docente':
+        permitido = retardo.docente_id == request.user.docente.pk
+    else:
+        permitido = _puede_ver_alumno(request.user, retardo.alumno_id)
+    if not permitido:
+        raise PermissionDenied
+    return render(request, 'blog/retardo_detalle.html', {'retardo': retardo})
 
 
 # ---------- Consulta de reportes y archivos ----------

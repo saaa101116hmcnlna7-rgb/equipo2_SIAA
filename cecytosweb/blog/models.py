@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from django.conf import settings
 from django.core.validators import FileExtensionValidator
 from django.db import models
@@ -19,9 +21,22 @@ class Alumno(models.Model):
     correo_alumno = models.EmailField(unique=True)
     telefono_alumno = models.CharField(max_length=15, blank=True, null=True)
     direccion_alumno = models.TextField(blank=True, null=True)
+    plantel_alumno = models.CharField(max_length=100, default='CECyTEM')
+    localidad_alumno = models.CharField(max_length=100, blank=True, default='')
+    estado_nacimiento_alumno = models.CharField(max_length=50, blank=True, default='')
+    sexo_alumno = models.CharField(max_length=15, blank=True, default='')
+    enfermedades_alumno = models.TextField(blank=True, default='Ninguna')
 
     def __str__(self):
         return self.nombre_alumno
+
+    @property
+    def promedio_general(self):
+        """Promedio de los totales de todas las materias calificadas."""
+        totales = [c.total for c in self.calificaciones.all() if c.total is not None]
+        if not totales:
+            return None
+        return (sum(totales) / len(totales)).quantize(Decimal('0.01'))
 
 
 class Docente(models.Model):
@@ -99,6 +114,7 @@ class Justificante(models.Model):
 
     alumno = models.ForeignKey(Alumno, on_delete=models.CASCADE, related_name="justificantes")
     fecha_falta = models.DateField()
+    fecha_fin_falta = models.DateField(blank=True, null=True)  # último día si faltó varios días
     motivo = models.TextField()
     comprobante = models.FileField(
         upload_to="justificantes/", blank=True, null=True,
@@ -112,3 +128,88 @@ class Justificante(models.Model):
 
     def __str__(self):
         return f"{self.alumno} - {self.fecha_falta} ({self.get_estado_display()})"
+
+
+class Materia(models.Model):
+    nombre = models.CharField(max_length=100)
+    semestre = models.PositiveSmallIntegerField()
+
+    class Meta:
+        ordering = ["semestre", "nombre"]
+        unique_together = ("nombre", "semestre")
+
+    def __str__(self):
+        return f"{self.nombre} (sem. {self.semestre})"
+
+
+class Asistencia(models.Model):
+    class Estado(models.TextChoices):
+        ASISTENCIA = "asistencia", "Asistencia"
+        FALTA = "falta", "Falta"
+        RETARDO = "retardo", "Retardo"
+
+    alumno = models.ForeignKey(Alumno, on_delete=models.CASCADE, related_name="asistencias")
+    materia = models.ForeignKey(Materia, on_delete=models.SET_NULL, null=True, blank=True)
+    fecha = models.DateField()
+    estado = models.CharField(max_length=10, choices=Estado.choices, default=Estado.ASISTENCIA)
+    registrado = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-fecha", "-registrado"]
+        unique_together = ("alumno", "materia", "fecha")
+
+    def __str__(self):
+        return f"{self.alumno_id} {self.fecha} {self.estado}"
+
+
+class Calificacion(models.Model):
+    alumno = models.ForeignKey(Alumno, on_delete=models.CASCADE, related_name="calificaciones")
+    materia = models.ForeignKey(Materia, on_delete=models.CASCADE, related_name="calificaciones")
+    parcial1 = models.DecimalField(max_digits=4, decimal_places=1, null=True, blank=True)
+    parcial2 = models.DecimalField(max_digits=4, decimal_places=1, null=True, blank=True)
+    parcial3 = models.DecimalField(max_digits=4, decimal_places=1, null=True, blank=True)
+
+    class Meta:
+        ordering = ["materia__semestre", "materia__nombre"]
+        unique_together = ("alumno", "materia")
+
+    @property
+    def total(self):
+        """Promedio de los parciales capturados (None si no hay ninguno)."""
+        valores = [v for v in (self.parcial1, self.parcial2, self.parcial3) if v is not None]
+        if not valores:
+            return None
+        return (sum(valores) / len(valores)).quantize(Decimal("0.1"))
+
+    def __str__(self):
+        return f"{self.alumno_id} - {self.materia.nombre}"
+
+
+class Retardo(models.Model):
+    """Retardo generado por un docente (o el personal administrativo) a un alumno."""
+    alumno = models.ForeignKey(Alumno, on_delete=models.CASCADE, related_name="retardos")
+    docente = models.ForeignKey(Docente, on_delete=models.SET_NULL, null=True, blank=True,
+                                related_name="retardos_creados")
+    fecha = models.DateField(auto_now_add=True)
+    hora_llegada = models.TimeField()
+    motivo = models.TextField()
+
+    class Meta:
+        ordering = ["-fecha", "-id"]
+
+    def __str__(self):
+        return f"Retardo - {self.alumno} ({self.fecha})"
+
+
+class Notificacion(models.Model):
+    usuario = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
+                                related_name="notificaciones")
+    mensaje = models.CharField(max_length=255)
+    fecha = models.DateTimeField(auto_now_add=True)
+    leida = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ["-fecha"]
+
+    def __str__(self):
+        return f"{self.usuario}: {self.mensaje[:40]}"
