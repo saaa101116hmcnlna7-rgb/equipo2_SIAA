@@ -16,7 +16,7 @@ def rol_de(user):
 
 
 def requiere_rol(*roles):
-    """Permite el acceso solo a usuarios con alguno de los roles indicados."""
+    
 
     def decorador(vista):
         @wraps(vista)

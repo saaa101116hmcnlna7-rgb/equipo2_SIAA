@@ -32,7 +32,6 @@ class Alumno(models.Model):
 
     @property
     def promedio_general(self):
-        """Promedio de los totales de todas las materias calificadas."""
         totales = [c.total for c in self.calificaciones.all() if c.total is not None]
         if not totales:
             return None
@@ -175,7 +174,6 @@ class Calificacion(models.Model):
 
     @property
     def total(self):
-        """Promedio de los parciales capturados (None si no hay ninguno)."""
         valores = [v for v in (self.parcial1, self.parcial2, self.parcial3) if v is not None]
         if not valores:
             return None
@@ -186,7 +184,7 @@ class Calificacion(models.Model):
 
 
 class Retardo(models.Model):
-    """Retardo generado por un docente (o el personal administrativo) a un alumno."""
+    
     alumno = models.ForeignKey(Alumno, on_delete=models.CASCADE, related_name="retardos")
     docente = models.ForeignKey(Docente, on_delete=models.SET_NULL, null=True, blank=True,
                                 related_name="retardos_creados")

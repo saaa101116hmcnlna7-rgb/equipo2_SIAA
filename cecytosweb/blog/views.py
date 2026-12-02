@@ -30,7 +30,7 @@ PANELES = {
 }
 
 
-# ---------- Páginas generales ----------
+
 
 def index(request):
     return render(request, 'blog/index.html')
@@ -50,7 +50,7 @@ def panel(request):
     return redirect('index')
 
 
-# ---------- Registro ----------
+
 
 def registro_view(request):
     return render(request, 'inicio_secion/tipo_usuario.html')
@@ -62,7 +62,7 @@ def _registrar(request, clase_form, plantilla, campo_correo, requiere_aprobacion
     perfil_form = clase_form(datos)
 
     if request.method == 'POST':
-        # Se validan los dos para mostrar todos los errores a la vez.
+      
         validos = [usuario_form.is_valid(), perfil_form.is_valid()]
         if all(validos):
             with transaction.atomic():
@@ -107,10 +107,9 @@ def registrar_tutor(request):
                       despues=_vincular_alumno)
 
 
-# ---------- Ayudas comunes ----------
 
 def notificar_alumno(alumno, mensaje):
-    """Avisa al alumno y a sus tutores."""
+   
     usuarios = []
     if alumno.usuario:
         usuarios.append(alumno.usuario)
@@ -130,7 +129,7 @@ def resumen_asistencia(queryset):
 
 
 def alumno_actual(request):
-    """Alumno con el que se trabaja: el propio alumno o, en un tutor, el hijo elegido."""
+   
     rol = rol_de(request.user)
     if rol == 'alumno':
         return request.user.alumno
@@ -146,7 +145,7 @@ def alumno_actual(request):
 
 
 def con_alumno(vista):
-    """Solo alumnos y tutores; deja el alumno elegido en request.alumno."""
+    
     @wraps(vista)
     def envoltura(request, *args, **kwargs):
         alumno = alumno_actual(request)
@@ -183,7 +182,7 @@ def _a_fecha_hora(fecha):
 
 
 def estadisticas_generales():
-    """Cifras del día, asistencia general, asistencia por grupo y últimas actividades."""
+   
     hoy_res = resumen_asistencia(Asistencia.objects.filter(fecha=timezone.localdate()))
     general = resumen_asistencia(Asistencia.objects.all())
 
@@ -223,7 +222,7 @@ def estadisticas_generales():
     }
 
 
-# ---------- Alumno y tutor (consulta) ----------
+
 
 @requiere_rol('alumno')
 def panel_alumno(request):
@@ -289,7 +288,6 @@ def justificar_faltas(request):
     return render(request, 'blog/justificar_faltas.html', {'form': form})
 
 
-# ---------- Docente ----------
 
 @requiere_rol('docente')
 def panel_maestro(request):
@@ -303,7 +301,6 @@ def panel_maestro(request):
 
 
 def _alumno_inicial(request):
-    """Permite abrir un formulario con el alumno ya elegido (?alumno=NUM_CONTROL)."""
     numero = request.GET.get('alumno')
     return {'alumno_reporte': numero, 'alumno': numero} if numero else {}
 
@@ -342,7 +339,7 @@ def crear_retardo(request):
     return render(request, 'blog/crear_retardo.html', {'form': form})
 
 
-# ---------- Docente y administrativo: gestión de alumnos ----------
+
 
 @requiere_rol(*PERSONAL)
 def alumnos(request):
@@ -442,7 +439,7 @@ def avisos(request):
     return render(request, 'blog/avisos.html', {'form': form})
 
 
-# ---------- Tutor ----------
+
 
 @requiere_rol('tutor')
 def panel_tutor(request):
@@ -454,7 +451,7 @@ def panel_tutor(request):
     return render(request, 'blog/panel_tutor.html', contexto)
 
 
-# ---------- Administrativo ----------
+
 
 @requiere_rol('admin')
 def panel_admin(request):
@@ -524,7 +521,6 @@ def materias(request):
     return render(request, 'blog/materias.html', {'form': form, 'lista': Materia.objects.all()})
 
 
-# ---------- Documentos imprimibles ----------
 
 def _puede_ver_alumno(user, alumno_id):
     rol = rol_de(user)
@@ -539,7 +535,7 @@ def _puede_ver_alumno(user, alumno_id):
 
 @login_required
 def justificante_imprimir(request, pk):
-    """Formato del justificante con la tabla de materias para firma de los docentes."""
+   
     justificante = get_object_or_404(Justificante.objects.select_related('alumno'), pk=pk)
     if not _puede_ver_alumno(request.user, justificante.alumno_id):
         raise PermissionDenied
@@ -566,7 +562,6 @@ def retardo_detalle(request, pk):
     return render(request, 'blog/retardo_detalle.html', {'retardo': retardo})
 
 
-# ---------- Consulta de reportes y archivos ----------
 
 def _puede_ver_reporte(user, reporte):
     rol = rol_de(user)
