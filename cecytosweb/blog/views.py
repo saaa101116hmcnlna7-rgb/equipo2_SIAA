@@ -20,7 +20,7 @@ from .models import (Alumno, Asistencia, Calificacion, Docente, Justificante, Ma
                      Notificacion, Reporte, Retardo)
 from .roles import requiere_rol, rol_de
 
-PERSONAL = ('docente', 'admin')   # quienes gestionan alumnos (docentes y administrativos)
+PERSONAL = ('docente', 'admin')  
 
 PANELES = {
     'admin': 'panel_admin',
@@ -42,7 +42,7 @@ def bienvenida(request):
 
 @login_required
 def panel(request):
-    """Envía a cada usuario a su panel según su rol."""
+    
     destino = PANELES.get(rol_de(request.user))
     if destino:
         return redirect(destino)
@@ -98,7 +98,7 @@ def registrar_docente(request):
 
 
 def _vincular_alumno(tutor, form):
-    """Vincula al tutor con el alumno cuyo número de control capturó."""
+  
     tutor.alumnos.add(Alumno.objects.get(pk=form.cleaned_data['num_control_hijo']))
 
 
@@ -273,7 +273,7 @@ def perfil_editar(request):
     return render(request, 'blog/perfil_editar.html', {'form': form})
 
 
-@con_alumno
+@requiere_rol('docente')
 def justificar_faltas(request):
     if request.method == 'POST':
         form = JustificanteForm(request.POST, request.FILES)
@@ -282,11 +282,11 @@ def justificar_faltas(request):
             justificante.alumno = request.alumno
             justificante.save()
             messages.success(request, 'Tu justificante se envió para revisión.')
-            return redirect('panel')
+            return redirect('panel_maestro')
     else:
         form = JustificanteForm()
     return render(request, 'blog/justificar_faltas.html', {'form': form})
-
+ 
 
 
 @requiere_rol('docente')
@@ -621,3 +621,4 @@ def comprobante(request, pk):
     if not permitido:
         raise PermissionDenied
     return _enviar_archivo(justificante.comprobante, descargar=True)
+
