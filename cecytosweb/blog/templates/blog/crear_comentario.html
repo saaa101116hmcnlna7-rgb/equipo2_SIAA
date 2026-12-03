@@ -1,0 +1,36 @@
+{% extends 'blog/base.html' %}
+
+{% block title %}Enviar comentario{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-lg-8">
+        <div class="card card-crema shadow p-4 mb-4">
+            <h2 class="fw-bold mb-2">Enviar un comentario</h2>
+            <p class="mb-4">Comparte una duda, sugerencia o comentario con el administrador.</p>
+            <form method="post">
+                {% csrf_token %}
+                {% include 'blog/_campos.html' %}
+                <div class="d-flex gap-2 mt-4">
+                    <button type="submit" class="btn btn-cecytos">Enviar comentario</button>
+                    <a href="{% url 'panel' %}" class="btn btn-outline-dark rounded-pill px-4">Cancelar</a>
+                </div>
+            </form>
+        </div>
+
+        <div class="card shadow">
+            <div class="card-header fw-bold">Comentarios enviados recientemente</div>
+            <ul class="list-group list-group-flush">
+                {% for comentario in comentarios %}
+                    <li class="list-group-item">
+                        <small class="text-muted">{{ comentario.fecha|date:"d/m/Y H:i" }}</small>
+                        <p class="mb-0 mt-1">{{ comentario.mensaje|linebreaksbr }}</p>
+                    </li>
+                {% empty %}
+                    <li class="list-group-item text-muted">Aún no has enviado comentarios.</li>
+                {% endfor %}
+            </ul>
+        </div>
+    </div>
+</div>
+{% endblock %}

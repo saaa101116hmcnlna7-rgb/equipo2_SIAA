@@ -5,8 +5,8 @@ from django.contrib.auth.models import User
 from django.test import TestCase
 from django.urls import reverse
 
-from .models import (Alumno, Asistencia, Calificacion, Docente, Justificante, Materia, Reporte,
-                     Retardo, Tutor)
+from .models import (Alumno, Asistencia, Calificacion, CrearComentario, Docente, Justificante,
+                     Materia, Reporte, Retardo, Tutor)
 
 CLAVE = 'Clave-Segura-2026'
 
@@ -91,9 +91,30 @@ class FuncionesDeAsistenciaTests(TestCase):
     def test_paginas_del_alumno_cargan(self):
         self.client.login(username='alu', password=CLAVE)
         for nombre in ('panel_alumno', 'calificaciones', 'notificaciones',
-                       'calendario', 'perfil', 'perfil_editar', 'justificar_faltas'):
+                       'calendario', 'perfil', 'perfil_editar', 'justificar_faltas',
+                       'crear_comentario'):
             with self.subTest(nombre):
                 self.assertEqual(self.client.get(reverse(nombre)).status_code, 200)
+
+    def test_alumno_envia_comentario_visible_para_admin(self):
+        self.client.login(username='alu', password=CLAVE)
+        respuesta = self.client.post(reverse('crear_comentario'), {
+            'mensaje': 'Tengo una sugerencia.',
+        }, follow=True)
+
+        comentario = CrearComentario.objects.get()
+        self.assertEqual(comentario.alumno, self.alumno)
+        self.assertContains(respuesta, 'Tengo una sugerencia.')
+
+        administrador = User.objects.create_superuser('jefe', password=CLAVE)
+        self.client.force_login(administrador)
+        respuesta_admin = self.client.get(reverse('panel_admin'))
+        self.assertContains(respuesta_admin, 'Tengo una sugerencia.')
+        self.assertContains(respuesta_admin, 'Alumno Uno')
+
+    def test_docente_no_puede_enviar_comentarios_de_alumno(self):
+        self.client.login(username='profe', password=CLAVE)
+        self.assertEqual(self.client.get(reverse('crear_comentario')).status_code, 403)
 
     def test_paginas_del_docente_cargan(self):
         self.client.login(username='profe', password=CLAVE)

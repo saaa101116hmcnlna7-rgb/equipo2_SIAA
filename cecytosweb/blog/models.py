@@ -211,3 +211,16 @@ class Notificacion(models.Model):
 
     def __str__(self):
         return f"{self.usuario}: {self.mensaje[:40]}"
+
+class CrearComentario(models.Model):
+    alumno = models.ForeignKey(
+        Alumno, on_delete=models.CASCADE, related_name="comentarios"
+    )
+    mensaje = models.TextField()
+    fecha = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-fecha"]
+
+    def __str__(self):
+        return f"Comentario de {self.alumno}"

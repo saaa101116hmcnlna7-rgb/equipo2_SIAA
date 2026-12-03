@@ -31,6 +31,7 @@ urlpatterns = [
     path('alumno/calendario/', views.calendario, name='calendario'),
     path('alumno/perfil/', views.perfil, name='perfil'),
     path('alumno/perfil/editar/', views.perfil_editar, name='perfil_editar'),
+    path('alumno/comentarios/nuevo/', views.crear_comentario, name='crear_comentario'),
 
     
     path('maestro/', views.panel_maestro, name='panel_maestro'),

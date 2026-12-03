@@ -3,8 +3,8 @@ from django.contrib.auth.forms import AuthenticationForm, UserCreationForm
 from django.contrib.auth.models import User
 from django.utils import timezone
 
-from .models import (Alumno, Calificacion, Docente, Justificante, Materia, Reporte,
-                     Retardo, Tutor)
+from .models import (Alumno, Calificacion, CrearComentario, Docente, Justificante, Materia,
+                     Reporte, Retardo, Tutor)
 
 
 class BootstrapMixin:
@@ -158,6 +158,14 @@ class JustificanteForm(BootstrapMixin, forms.ModelForm):
         if fecha > timezone.localdate():
             raise forms.ValidationError('La fecha de la falta no puede ser futura.')
         return fecha
+
+
+class ComentarioForm(BootstrapMixin, forms.ModelForm):
+    class Meta:
+        model = CrearComentario
+        fields = ['mensaje']
+        labels = {'mensaje': 'Tu comentario'}
+        widgets = {'mensaje': forms.Textarea(attrs={'rows': 4})}
 
 
 def etiqueta_alumno(alumno):

@@ -60,6 +60,7 @@
                 {% if user.is_authenticated %}
                     <li class="nav-item"><a class="nav-link" href="{% url 'panel' %}">Mi panel</a></li>
                     {% if rol == 'alumno' or rol == 'tutor' %}
+                        <li class="nav-item"><a class="nav-link" href="{% url 'crear_comentario' %}">Comentarios</a></li>
                         <li class="nav-item"><a class="nav-link" href="{% url 'calificaciones' %}">Calificaciones</a></li>
                         <li class="nav-item"><a class="nav-link" href="{% url 'calendario' %}">Calendario</a></li>
                         <li class="nav-item">

@@ -1,7 +1,7 @@
 from django.contrib import admin
 
-from .models import (Administrador, Alumno, Asistencia, Calificacion, Docente,
-                     Justificante, Materia, Notificacion, Reporte, Retardo, Tutor)
+from .models import (Administrador, Alumno, Asistencia, Calificacion, CrearComentario,
+                     Docente, Justificante, Materia, Notificacion, Reporte, Retardo, Tutor)
 
 
 @admin.register(Alumno)
@@ -63,3 +63,11 @@ class RetardoAdmin(admin.ModelAdmin):
 
 
 admin.site.register(Notificacion)
+
+
+@admin.register(CrearComentario)
+class CrearComentarioAdmin(admin.ModelAdmin):
+    list_display = ('alumno', 'fecha', 'mensaje')
+    list_filter = ('fecha',)
+    search_fields = ('alumno__nombre_alumno', 'alumno__num_control_alumno', 'mensaje')
+    readonly_fields = ('alumno', 'mensaje', 'fecha')

@@ -13,11 +13,11 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from .forms import (AlumnoForm, AvisoForm, CalificacionForm, DocenteForm,
+from .forms import (AlumnoForm, AvisoForm, CalificacionForm, ComentarioForm, DocenteForm,
                     JustificanteForm, MateriaForm, PerfilAlumnoForm, RegistroUsuarioForm,
                     ReporteForm, RetardoForm, SeleccionAsistenciaForm, TutorForm)
-from .models import (Alumno, Asistencia, Calificacion, Docente, Justificante, Materia,
-                     Notificacion, Reporte, Retardo)
+from .models import (Alumno, Asistencia, Calificacion, CrearComentario, Docente, Justificante,
+                     Materia, Notificacion, Reporte, Retardo)
 from .roles import requiere_rol, rol_de
 
 PERSONAL = ('docente', 'admin')   # quienes gestionan alumnos (docentes y administrativos)
@@ -253,6 +253,21 @@ def notificaciones(request):
     return render(request, 'blog/notificaciones.html', {'lista': lista})
 
 
+@con_alumno
+def crear_comentario(request):
+    form = ComentarioForm(request.POST or None)
+    if request.method == 'POST' and form.is_valid():
+        comentario = form.save(commit=False)
+        comentario.alumno = request.alumno
+        comentario.save()
+        messages.success(request, 'Tu comentario se envió al administrador.')
+        return redirect('crear_comentario')
+    return render(request, 'blog/crear_comentario.html', {
+        'form': form,
+        'comentarios': request.alumno.comentarios.all()[:10],
+    })
+
+
 @requiere_rol('alumno', 'tutor')
 def calendario(request):
     return render(request, 'blog/calendario.html')
@@ -464,6 +479,7 @@ def panel_admin(request):
         'reportes': Reporte.objects.select_related(
             'alumno_reporte', 'docente_reporte').order_by('-num_reporte')[:20],
         'retardos': Retardo.objects.select_related('alumno', 'docente')[:20],
+        'comentarios': CrearComentario.objects.select_related('alumno')[:20],
         **estadisticas_generales(),
     })
 

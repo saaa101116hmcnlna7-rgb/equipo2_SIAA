@@ -63,6 +63,23 @@
 </div>
 
 <div class="card shadow mb-4">
+    <div class="card-header fw-bold">Comentarios de alumnos</div>
+    <ul class="list-group list-group-flush">
+        {% for comentario in comentarios %}
+            <li class="list-group-item">
+                <div class="d-flex flex-wrap justify-content-between gap-2">
+                    <strong>{{ comentario.alumno.nombre_alumno }} ({{ comentario.alumno.num_control_alumno }})</strong>
+                    <small class="text-muted">{{ comentario.fecha|date:"d/m/Y H:i" }}</small>
+                </div>
+                <p class="mb-0 mt-2">{{ comentario.mensaje|linebreaksbr }}</p>
+            </li>
+        {% empty %}
+            <li class="list-group-item text-muted">Todavía no hay comentarios.</li>
+        {% endfor %}
+    </ul>
+</div>
+
+<div class="card shadow mb-4">
     <div class="card-header fw-bold">Últimos 20 reportes</div>
     <div class="card-body">{% include 'blog/_tabla_reportes.html' %}</div>
 </div>
