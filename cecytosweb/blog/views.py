@@ -306,14 +306,14 @@ def justificar_faltas(request):
         form = JustificanteForm(request.POST, request.FILES)
         if form.is_valid():
             justificante = form.save(commit=False)
-            justificante.alumno = request.alumno
+
             justificante.save()
             messages.success(request, 'Tu justificante se envió para revisión.')
-            return redirect('panel_maestro')
+            return redirect('alumno_detalle', pk=justificante.alumno_id)
     else:
         form = JustificanteForm()
     return render(request, 'blog/justificar_faltas.html', {'form': form})
- 
+
 
 
 @requiere_rol('docente')
@@ -516,7 +516,7 @@ def docentes(request):
 @requiere_rol('admin')
 @require_POST
 def alternar_docente(request, pk):
-    """Autoriza o quita el acceso a un docente."""
+   
     docente = get_object_or_404(Docente, pk=pk, usuario__isnull=False)
     docente.usuario.is_active = not docente.usuario.is_active
     docente.usuario.save(update_fields=['is_active'])

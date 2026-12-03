@@ -124,11 +124,16 @@ class ReporteForm(BootstrapMixin, forms.ModelForm):
         }
 
 
+def etiqueta_alumno(alumno):
+    return f"{alumno.nombre_alumno} — {alumno.num_control_alumno} (grupo {alumno.grupo_alumno})"
+
+
 class JustificanteForm(BootstrapMixin, forms.ModelForm):
     class Meta:
         model = Justificante
-        fields = ['fecha_falta', 'fecha_fin_falta', 'motivo', 'comprobante']
+        fields = ['alumno', 'fecha_falta', 'fecha_fin_falta', 'motivo', 'comprobante']
         labels = {
+            'alumno': 'Alumno',
             'fecha_falta': 'Fecha de la falta (o primer día)',
             'fecha_fin_falta': 'Último día de falta (si faltó varios días)',
             'motivo': 'Motivo',
@@ -139,6 +144,11 @@ class JustificanteForm(BootstrapMixin, forms.ModelForm):
             'fecha_fin_falta': forms.DateInput(attrs={'type': 'date'}, format='%Y-%m-%d'),
             'motivo': forms.Textarea(attrs={'rows': 3}),
         }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['alumno'].queryset = Alumno.objects.order_by('grupo_alumno', 'nombre_alumno')
+        self.fields['alumno'].label_from_instance = etiqueta_alumno
 
     def clean_fecha_fin_falta(self):
         fecha = self.cleaned_data['fecha_fin_falta']
@@ -166,10 +176,6 @@ class ComentarioForm(BootstrapMixin, forms.ModelForm):
         fields = ['mensaje']
         labels = {'mensaje': 'Tu comentario'}
         widgets = {'mensaje': forms.Textarea(attrs={'rows': 4})}
-
-
-def etiqueta_alumno(alumno):
-    return f"{alumno.nombre_alumno} — {alumno.num_control_alumno} (grupo {alumno.grupo_alumno})"
 
 
 class RetardoForm(BootstrapMixin, forms.ModelForm):

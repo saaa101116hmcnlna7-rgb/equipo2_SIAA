@@ -1,7 +1,9 @@
 from datetime import date
 from decimal import Decimal
+import tempfile
 
 from django.contrib.auth.models import User
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
 from django.urls import reverse
 
@@ -91,10 +93,11 @@ class FuncionesDeAsistenciaTests(TestCase):
     def test_paginas_del_alumno_cargan(self):
         self.client.login(username='alu', password=CLAVE)
         for nombre in ('panel_alumno', 'calificaciones', 'notificaciones',
-                       'calendario', 'perfil', 'perfil_editar', 'justificar_faltas',
+                       'calendario', 'perfil', 'perfil_editar',
                        'crear_comentario'):
             with self.subTest(nombre):
                 self.assertEqual(self.client.get(reverse(nombre)).status_code, 200)
+        self.assertEqual(self.client.get(reverse('justificar_faltas')).status_code, 403)
 
     def test_alumno_envia_comentario_visible_para_admin(self):
         self.client.login(username='alu', password=CLAVE)
@@ -140,6 +143,30 @@ class FuncionesDeAsistenciaTests(TestCase):
         })
         retardo = Retardo.objects.get()
         self.assertEqual(retardo.docente, self.docente)
+
+    def test_docente_envia_justificante_con_comprobante(self):
+        self.client.login(username='profe', password=CLAVE)
+        with tempfile.TemporaryDirectory() as media_root:
+            with self.settings(MEDIA_ROOT=media_root):
+                respuesta = self.client.post(reverse('justificar_faltas'), {
+                    'alumno': 'A001',
+                    'fecha_falta': '2020-01-01',
+                    'fecha_fin_falta': '',
+                    'motivo': 'Enfermedad',
+                    'comprobante': SimpleUploadedFile(
+                        'comprobante.pdf', b'contenido de prueba', content_type='application/pdf'),
+                })
+
+        justificante = Justificante.objects.get()
+        self.assertEqual(justificante.alumno, self.alumno)
+        self.assertEqual(justificante.estado, Justificante.Estado.PENDIENTE)
+        self.assertTrue(justificante.comprobante.name.endswith('comprobante.pdf'))
+        self.assertRedirects(
+            respuesta, reverse('alumno_detalle', args=[self.alumno.pk]), fetch_redirect_response=False)
+
+    def test_tutor_no_puede_enviar_justificante(self):
+        self.client.login(username='tutor', password=CLAVE)
+        self.assertEqual(self.client.get(reverse('justificar_faltas')).status_code, 403)
 
     def test_alumno_no_genera_retardos_ni_reportes(self):
         self.client.login(username='alu', password=CLAVE)
