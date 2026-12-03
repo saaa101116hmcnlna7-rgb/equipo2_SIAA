@@ -63,6 +63,9 @@
                         <li class="nav-item"><a class="nav-link" href="{% url 'crear_comentario' %}">Comentarios</a></li>
                         <li class="nav-item"><a class="nav-link" href="{% url 'calificaciones' %}">Calificaciones</a></li>
                         <li class="nav-item"><a class="nav-link" href="{% url 'calendario' %}">Calendario</a></li>
+                        <!--aqui-->
+                        <li class="nav-item"><a class="nav-link" href="{% url 'horario' %}">Horario</a></li>
+                        <!--fin-->
                         <li class="nav-item">
                             <a class="nav-link" href="{% url 'notificaciones' %}">Notificaciones
                                 {% if sin_leer %}<span class="badge text-bg-danger rounded-pill">{{ sin_leer }}</span>{% endif %}</a>
@@ -94,7 +97,7 @@
                     </li>
                 {% else %}
                     <li class="nav-item"><a class="nav-link" href="{% url 'login' %}">Inicio de Sesión</a></li>
-                    <li class="nav-item"><a class="nav-link" href="{% url 'registro' %}">Registro</a></li>
+                    
                 {% endif %}
             </ul>
         </div>
