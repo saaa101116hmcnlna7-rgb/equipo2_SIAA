@@ -216,11 +216,22 @@ class CrearComentario(models.Model):
     alumno = models.ForeignKey(
         Alumno, on_delete=models.CASCADE, related_name="comentarios"
     )
+    autor = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL,
+        null=True, blank=True, related_name="comentarios_enviados",
+    )
+    rol_autor = models.CharField(max_length=10, blank=True, default="alumno")
     mensaje = models.TextField()
     fecha = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         ordering = ["-fecha"]
 
+    @property
+    def nombre_autor(self):
+        if self.rol_autor == "tutor" and self.autor and hasattr(self.autor, "tutor"):
+            return self.autor.tutor.nombre_tutor
+        return self.alumno.nombre_alumno
+
     def __str__(self):
-        return f"Comentario de {self.alumno}"
+        return f"Comentario de {self.rol_autor} sobre {self.alumno}"

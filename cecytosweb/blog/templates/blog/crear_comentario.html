@@ -7,7 +7,7 @@
     <div class="col-lg-8">
         <div class="card card-crema shadow p-4 mb-4">
             <h2 class="fw-bold mb-2">Enviar un comentario</h2>
-            <p class="mb-4">Comparte una duda, sugerencia o comentario con el administrador.</p>
+            <p class="mb-4">Comparte una duda, sugerencia o comentario con el administrador{% if rol == 'tutor' %} sobre {{ request.alumno.nombre_alumno }}{% endif %}.</p>
             <form method="post">
                 {% csrf_token %}
                 {% include 'blog/_campos.html' %}

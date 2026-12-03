@@ -63,12 +63,16 @@
 </div>
 
 <div class="card shadow mb-4">
-    <div class="card-header fw-bold">Comentarios de alumnos</div>
+    <div class="card-header fw-bold">Comentarios de alumnos y tutores</div>
     <ul class="list-group list-group-flush">
         {% for comentario in comentarios %}
             <li class="list-group-item">
                 <div class="d-flex flex-wrap justify-content-between gap-2">
-                    <strong>{{ comentario.alumno.nombre_alumno }} ({{ comentario.alumno.num_control_alumno }})</strong>
+                    <span>
+                        <strong>{{ comentario.nombre_autor }}</strong>
+                        <span class="badge text-bg-{% if comentario.rol_autor == 'tutor' %}info{% else %}secondary{% endif %}">{{ comentario.rol_autor|capfirst }}</span>
+                        <small class="text-muted">· alumno: {{ comentario.alumno.nombre_alumno }} ({{ comentario.alumno.num_control_alumno }})</small>
+                    </span>
                     <small class="text-muted">{{ comentario.fecha|date:"d/m/Y H:i" }}</small>
                 </div>
                 <p class="mb-0 mt-2">{{ comentario.mensaje|linebreaksbr }}</p>

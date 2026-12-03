@@ -67,7 +67,7 @@ admin.site.register(Notificacion)
 
 @admin.register(CrearComentario)
 class CrearComentarioAdmin(admin.ModelAdmin):
-    list_display = ('alumno', 'fecha', 'mensaje')
-    list_filter = ('fecha',)
+    list_display = ('alumno', 'rol_autor', 'fecha', 'mensaje')
+    list_filter = ('rol_autor', 'fecha',)
     search_fields = ('alumno__nombre_alumno', 'alumno__num_control_alumno', 'mensaje')
-    readonly_fields = ('alumno', 'mensaje', 'fecha')
+    readonly_fields = ('alumno', 'autor', 'rol_autor', 'mensaje', 'fecha')

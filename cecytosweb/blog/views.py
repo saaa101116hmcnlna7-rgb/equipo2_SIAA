@@ -5,6 +5,7 @@ from pathlib import Path
 from django.contrib import messages
 from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
+from django.contrib.staticfiles import finders
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.db.models import Count, Q
@@ -259,18 +260,29 @@ def crear_comentario(request):
     if request.method == 'POST' and form.is_valid():
         comentario = form.save(commit=False)
         comentario.alumno = request.alumno
+        comentario.autor = request.user
+        comentario.rol_autor = rol_de(request.user)
         comentario.save()
         messages.success(request, 'Tu comentario se envió al administrador.')
         return redirect('crear_comentario')
     return render(request, 'blog/crear_comentario.html', {
         'form': form,
-        'comentarios': request.alumno.comentarios.all()[:10],
+        'comentarios': request.alumno.comentarios.filter(autor=request.user)[:10],
     })
 
 
 @requiere_rol('alumno', 'tutor')
 def calendario(request):
     return render(request, 'blog/calendario.html')
+
+
+@con_alumno
+def horario(request):
+    # Busca la imagen del horario del grupo del alumno: static/blog/img/horario_<grupo>.jpg
+    alumno = request.alumno
+    nombre = f'blog/img/horario_{alumno.grupo_alumno}.jpg'
+    imagen = nombre if finders.find(nombre) else None
+    return render(request, 'blog/horario.html', {'alumno': alumno, 'imagen': imagen})
 
 
 @con_alumno

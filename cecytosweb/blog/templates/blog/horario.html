@@ -1,12 +1,21 @@
 {% extends 'blog/base.html' %}
 {% load static %}
 
-{% block title %}Calendario escolar{% endblock %}
+{% block title %}Horario{% endblock %}
 
 {% block content %}
-<h2 class="fw-bold mb-4">Horario grupal</h2>
-<div class="row g-3">
-    <div class="col-lg-6"><div class="bg-white p-2 rounded-3"><img src="{% static 'blog/img/horario.jpg' %}" alt="Calendario escolar 2025-2026" class="img-fluid"></div></div>
-   
-</div>
+<h2 class="fw-bold mb-1">Horario grupal</h2>
+<p class="text-info mb-4">{{ alumno.nombre_alumno }} · Grado {{ alumno.grado_alumno }} · Grupo {{ alumno.grupo_alumno }}</p>
+
+{% if imagen %}
+    <div class="row">
+        <div class="col-lg-6">
+            <div class="bg-white p-2 rounded-3">
+                <img src="{% static imagen %}" alt="Horario del grupo {{ alumno.grupo_alumno }}" class="img-fluid">
+            </div>
+        </div>
+    </div>
+{% else %}
+    <div class="alert alert-info">Todavía no hay un horario publicado para el grupo {{ alumno.grupo_alumno }}.</div>
+{% endif %}
 {% endblock %}
