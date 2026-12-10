@@ -39,7 +39,7 @@ urlpatterns = [
     path('maestro/reporte/nuevo/', views.crear_reporte, name='crear_reporte'),
     path('maestro/retardo/nuevo/', views.crear_retardo, name='crear_retardo'),
 
-    # Gestión de alumnos (docentes y administrativos)
+
     path('gestion/alumnos/', views.alumnos, name='alumnos'),
     path('gestion/alumnos/<str:pk>/', views.alumno_detalle, name='alumno_detalle'),
     path('gestion/alumnos/<str:pk>/calificar/', views.calificar_alumno, name='calificar_alumno'),

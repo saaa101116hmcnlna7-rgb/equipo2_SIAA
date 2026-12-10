@@ -278,7 +278,6 @@ def calendario(request):
 
 @con_alumno
 def horario(request):
-    # Busca la imagen del horario del grupo del alumno: static/blog/img/horario_<grupo>.jpg
     alumno = request.alumno
     nombre = f'blog/img/horario_{alumno.grupo_alumno}.jpg'
     imagen = nombre if finders.find(nombre) else None
