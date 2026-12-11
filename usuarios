@@ -1,0 +1,21 @@
+materias            profesor 
+ingles              adriana 
+programacion        gabriela
+
+
+alumnos             numero de control
+adrian              123456780
+wendy               123456781
+ricardo             123456782
+isui                123456783
+daniel              123456784
+edward              123456785
+yael                123456786
+rubi                123456787
+
+
+
+tutores             hijo
+tutor1              adrian
+tutor2              isui 
+
